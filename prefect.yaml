@@ -34,9 +34,9 @@ pull:
 # the deployments section allows you to provide configuration
 # for deploying flows
 deployments:
-- name: default
-  version:
-  tags: []
+- name: edm2hdto_echolot
+  version: 0.0.1
+  tags: ["x3ml", "conversion"]
   concurrency_limit:
   description: "Runs the full pull -> convert -> push pipeline.\n\n1. Clones the source
     data repository configured in ``params.pull_clone``.\n2. Converts the cloned files
@@ -45,7 +45,28 @@ deployments:
     3. Pushes each converted RDF file to the repository configured in\n   ``params.push``
     (and optionally opens a PR/MR)."
   entrypoint: echolot_prefect_flows/pull_convert_push.py:pull_convert_push_flow
-  parameters: {}
+  parameters:
+      params:
+        push:
+          repo: "ECHOLOT-ECCCH/edm2hdto"
+          auto_pr: false
+          branch_name: "prefect/edm_conversion"
+          target_folder: "converted_files"
+          branch_name_add_date: true
+          git_provider: "github"
+          password_secret: "github-password"
+          username_secret: "github-username"
+        convert:
+          policy_file: "edm2hdto/generator-policy.xml"
+          input_folder: "edm2hdto/data/EDM-Sample-100-records"
+          mapping_file: "edm2hdto/mappings/Mapping707/Mapping707.x3ml"
+          output_folder: "edm2hdto/output"
+          auto_download_jar: true
+        pull_clone:
+          repo: "ECHOLOT-ECCCH/edm2hdto"
+          git_provider: "github"
+          password_secret: "github-password"
+          username_secret: "github-username"
   work_pool:
     name: acdh cluster workpool
     work_queue_name:
