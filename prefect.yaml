@@ -21,7 +21,7 @@ pull:
     id: install-git-lfs
     script: |
       apt-get update
-      apt-get install -y git-lfs java
+      apt-get install -y git-lfs default-jre
       git lfs install
 - prefect.deployments.steps.git_clone:
     id: clone-step
