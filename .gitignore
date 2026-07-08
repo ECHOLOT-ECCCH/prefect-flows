@@ -1,0 +1,26 @@
+# Devenv
+.devenv*
+devenv.local.nix
+devenv.local.yaml
+devenv*
+
+
+# direnv
+.direnv
+
+# pre-commit
+.pre-commit-config.yaml
+
+# agent
+.pi/
+package*
+node_modules/
+.sdk_telemetry/
+
+# local dev
+output/
+x3ml*
+__pycache__
+
+.env
+

@@ -1,0 +1,53 @@
+# Welcome to your prefect.yaml file! You can use this file for
+# storing and managing configuration for deploying your flows.
+# We recommend committing this file to source control along
+# with your flow code.
+
+# Generic metadata about this project
+name: echolot-prefect-flows
+prefect-version: 3.7.7
+
+# build section allows you to manage and build docker images
+build:
+
+# push section allows you to manage if and how this project
+# is uploaded to remote locations
+push:
+
+# pull section allows you to provide instructions for cloning
+# this project in remote locations
+pull:
+- prefect.deployments.steps.run_shell_script:
+    id: install-git-lfs
+    script: |
+      apt-get update
+      apt-get install -y git-lfs
+      git lfs install
+- prefect.deployments.steps.git_clone:
+    id: clone-step
+    repository: https://github.com/ECHOLOT-ECCCH/prefect-flows.git
+    branch: main
+- prefect.deployments.steps.pip_install_requirements:
+    directory: "{{ clone-step.directory }}"
+    requirements_file: requirements.txt
+
+# the deployments section allows you to provide configuration
+# for deploying flows
+deployments:
+- name: default
+  version:
+  tags: []
+  concurrency_limit:
+  description: "Runs the full pull -> convert -> push pipeline.\n\n1. Clones the source
+    data repository configured in ``params.pull_clone``.\n2. Converts the cloned files
+    with X3ML using ``params.convert``. The\n   cloned repository is used as the conversion
+    ``input_folder`` unless an\n   explicit ``input_folder``/``input_files`` was provided.\n\
+    3. Pushes each converted RDF file to the repository configured in\n   ``params.push``
+    (and optionally opens a PR/MR)."
+  entrypoint: echolot_prefect_flows/pull_convert_push.py:pull_convert_push_flow
+  parameters: {}
+  work_pool:
+    name: acdh cluster workpool
+    work_queue_name:
+    job_variables: {}
+  schedules: []
