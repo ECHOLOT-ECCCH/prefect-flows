@@ -57,7 +57,7 @@ deployments:
           password_secret: "github-password"
           username_secret: "github-username"
         convert:
-          policy_file: "edm2hdto/generator-policy.xml"
+          policy_file: "edm2hdto/mappings/Mapping707/takin_gen.xml"
           input_folder: "edm2hdto/data/EDM-Sample-100-records"
           mapping_file: "edm2hdto/mappings/Mapping707/Mapping707.x3ml"
           output_folder: "edm2hdto/output"
@@ -65,6 +65,7 @@ deployments:
         pull_clone:
           repo: "ECHOLOT-ECCCH/edm2hdto"
           git_provider: "github"
+          local_folder: "edm2hdto"
           password_secret: "github-password"
           username_secret: "github-username"
   work_pool:
