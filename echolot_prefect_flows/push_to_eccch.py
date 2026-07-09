@@ -53,8 +53,11 @@ class Params(BaseModel):
         "'https://echoes-kb-api-route-echoes-graphs-production.apps.dcw1.paas.psnc.pl'.",
     )
     path: str = Field(
-        ...,
-        description="A folder (walked for RDF files) or a single file to upload.",
+        "",
+        description="A folder (walked for RDF files) or a single file to upload. "
+        "Required when running this flow standalone; the combined "
+        "pull-convert-push flow fills this automatically from the convert "
+        "stage's output_folder.",
     )
     heritage_entity_class: str = Field(
         "http://isl.ics.forth.gr/ontology/echoes/HC4_Intangible_Heritage_Entity",
@@ -295,6 +298,8 @@ def push_to_eccch_flow(params: Params):
     are logged and (by default) do not stop the flow; set ``fail_fast`` to abort
     on the first error.
     """
+    if not params.path:
+        raise ValueError("'path' must be set (a folder or a single file to upload).")
     logger = get_run_logger()
     token = Secret.load(params.token_secret).get()
 
