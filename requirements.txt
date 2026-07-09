@@ -188,6 +188,8 @@ pygments==2.20.0
     # via
     #   rich
     #   rich-rst
+pyparsing==3.3.2
+    # via rdflib
 python-dateutil==2.9.0.post0
     # via
     #   dateparser
@@ -206,6 +208,8 @@ pyyaml==6.0.3
     # via
     #   apprise
     #   prefect
+rdflib==7.6.0
+    # via echolot-prefect-flows (pyproject.toml)
 readchar==4.2.2
     # via prefect
 redis==8.0.1

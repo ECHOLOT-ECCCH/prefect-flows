@@ -1,20 +1,24 @@
 """Combined pull -> convert -> push flow.
 
-This flow orchestrates the three existing flows
+This flow orchestrates the four existing flows
 
 1. :func:`echolot_prefect_flows.pull_clone_repo.pull_clone_repo_flow`
 2. :func:`echolot_prefect_flows.run_x3ml.run_x3ml_flow`
 3. :func:`echolot_prefect_flows.push_rdf_file_to_github_gitlab.push_data_to_repo_flow`
+4. :func:`echolot_prefect_flows.push_to_eccch.push_to_eccch_flow`
 
-The settings (``Params``) of the three sub-flows are imported and exposed as
-nested fields on the combined flow's :class:`Params`, so the whole pipeline can
-be configured from a single place. The stages are executed in order:
+The settings (``Params``) of the sub-flows are imported and exposed as nested
+fields on the combined flow's :class:`Params`, so the whole pipeline can be
+configured from a single place. The stages are executed in order:
 
 * the **pull/clone** stage clones a source data repository into a local folder,
 * the **x3ml** stage converts the (XML) files found in that repository into RDF
   using a configured X3ML mapping,
 * the **push** stage pushes each of the converted RDF files to a configured
-  git repository (and optionally opens a PR/MR).
+  git repository (and optionally opens a PR/MR),
+* the **eccch** stage (optional) registers and enriches a Digital Twin in the
+  ECHOES ECCCH Knowledge Base for every converted file, using the convert
+  stage's output folder as the source of files.
 """
 
 from prefect import flow, get_run_logger
@@ -26,6 +30,8 @@ from echolot_prefect_flows.push_rdf_file_to_github_gitlab import (
     Params as PushDataToRepoParams,
 )
 from echolot_prefect_flows.push_rdf_file_to_github_gitlab import push_data_to_repo_flow
+from echolot_prefect_flows.push_to_eccch import Params as PushToEccchParams
+from echolot_prefect_flows.push_to_eccch import push_to_eccch_flow
 from echolot_prefect_flows.run_x3ml import Params as RunX3mlParams
 from echolot_prefect_flows.run_x3ml import run_x3ml_flow
 
@@ -44,6 +50,12 @@ class Params(BaseModel):
     when not set explicitly. Likewise ``push.files`` and ``push.source_root``
     are populated from the conversion result so all converted files are pushed
     in a single commit/branch/PR.
+
+    The optional eccch stage ingests the converted files from the convert
+    stage's output folder, so ``eccch.path`` is filled automatically with
+    ``convert.output_folder``; only the remaining fields (base_url,
+    token_secret, ...) need to be configured. The eccch stage is skipped when
+    ``eccch`` is None.
     """
 
     pull_clone: PullCloneRepoParams = Field(
@@ -61,11 +73,20 @@ class Params(BaseModel):
         "by this flow; only the remaining fields (repo, branch, secrets, ...) "
         "need to be configured.",
     )
+    eccch: PushToEccchParams | None = Field(
+        None,
+        description="Settings for the optional ECCCH Digital Twin stage. "
+        "When set, every converted file is registered and enriched in the "
+        "ECHOES ECCCH Knowledge Base. ``path`` is filled automatically from the "
+        "convert stage's output_folder; configure the remaining fields "
+        "(base_url, token_secret, heritage_entity_class, project_uri, ...). "
+        "When None (default) this stage is skipped.",
+    )
 
 
 @flow(name="pull-convert-push-flow")
 def pull_convert_push_flow(params: Params):
-    """Runs the full pull -> convert -> push pipeline.
+    """Runs the full pull -> convert -> push (-> eccch) pipeline.
 
     1. Clones the source data repository configured in ``params.pull_clone``.
     2. Converts the cloned files with X3ML using ``params.convert``. The
@@ -73,15 +94,18 @@ def pull_convert_push_flow(params: Params):
        explicit ``input_folder``/``input_files`` was provided.
     3. Pushes each converted RDF file to the repository configured in
        ``params.push`` (and optionally opens a PR/MR).
+    4. When ``params.eccch`` is set, registers and enriches a Digital Twin in
+       the ECHOES ECCCH Knowledge Base for every converted file, using the
+       convert stage's output folder as the source of files.
     """
     logger = get_run_logger()
 
-    # --- Stage 1: pull / clone the source data ----------------------------
-    logger.info("Stage 1/3: pulling / cloning source data repository")
+    # --- Stage 1/4: pull / clone the source data ------------------------
+    logger.info("Stage 1/4: pulling / cloning source data repository")
     local_repo_path = pull_clone_repo_flow(params.pull_clone)
 
-    # --- Stage 2: convert with X3ML ---------------------------------------
-    logger.info("Stage 2/3: converting source files with X3ML")
+    # --- Stage 2/4: convert with X3ML -------------------------------------
+    logger.info("Stage 2/4: converting source files with X3ML")
     convert_params = params.convert
     # If no explicit input is configured for the conversion, use the freshly
     # cloned repository as the input folder.
@@ -97,12 +121,17 @@ def pull_convert_push_flow(params: Params):
     )
 
     if not converted_files:
-        logger.warning("No files were converted; skipping the push stage.")
-        return {"cloned_repo": local_repo_path, "converted": [], "pushed": []}
+        logger.warning("No files were converted; skipping the remaining stages.")
+        return {
+            "cloned_repo": local_repo_path,
+            "converted": [],
+            "pushed": [],
+            "eccch": None,
+        }
 
-    # --- Stage 3: push the converted RDF files ---------------------------
+    # --- Stage 3/4: push the converted RDF files ---------------------------
     logger.info(
-        f"Stage 3/3: pushing {len(converted_files)} converted file(s) to the configured repo"
+        f"Stage 3/4: pushing {len(converted_files)} converted file(s) to the configured repo"
     )
     push_params = params.push.model_copy(
         update={
@@ -117,14 +146,31 @@ def pull_convert_push_flow(params: Params):
     )
     push_data_to_repo_flow(push_params)
 
+    # --- Stage 4/4: register & enrich Digital Twins in ECCCH ---------------
+    eccch_result = None
+    if params.eccch is None:
+        logger.info("Stage 4/4: eccch stage not configured; skipping.")
+    else:
+        logger.info(
+            f"Stage 4/4: registering & enriching Digital Twins from "
+            f"'{params.convert.output_folder}' in ECCCH"
+        )
+        # Always source the files to push from the convert stage's output folder.
+        eccch_params = params.eccch.model_copy(
+            update={"path": params.convert.output_folder}
+        )
+        eccch_result = push_to_eccch_flow(eccch_params)
+
     logger.info(
         f"Pipeline finished. Cloned {local_repo_path}, converted "
-        f"{len(converted_files)} file(s), pushed {len(converted_files)} file(s)."
+        f"{len(converted_files)} file(s), pushed {len(converted_files)} file(s)"
+        + ("" if params.eccch is None else ", enriched via ECCCH.")
     )
     return {
         "cloned_repo": local_repo_path,
         "converted": converted_files,
         "pushed": converted_files,
+        "eccch": eccch_result,
     }
 
 
@@ -159,6 +205,10 @@ if __name__ == "__main__":
                 target_folder="datasets",
                 base_branch="main",
             ),
+            eccch=PushToEccchParams(
+                base_url="https://echoes-kb-api-route-echoes-graphs-production.apps.dcw1.paas.psnc.pl",
+                token_secret="egi-token",
+                # path is filled automatically from convert.output_folder
+            ),
         )
     )
-
