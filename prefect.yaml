@@ -69,7 +69,7 @@ deployments:
           password_secret: "github-password"
           username_secret: "github-username"
         eccch:
-          base_url: https://echoes-kb-api-route-echoes-graphs-production.apps.dcw1.paas.psnc.pl"
+          base_url: "https://echoes-kb-api-route-echoes-graphs-production.apps.dcw1.paas.psnc.pl"
           token_secret: "egi-token"
   work_pool:
     name: acdh cluster workpool
