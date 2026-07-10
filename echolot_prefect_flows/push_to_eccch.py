@@ -97,6 +97,9 @@ class Params(BaseModel):
         True,
         description="Whether to verify TLS certificates for the ECCCH API requests.",
     )
+    triplestore_id: str | None = Field(
+        None, decription="Triplestore to use for the enrich step"
+    )
 
 
 @task(tags=["eccch"])
@@ -222,6 +225,7 @@ def enrich_digital_twin(
     content_type: str,
     token: str,
     verify_tls: bool,
+    triplestore_id: str | None = None,
 ) -> str:
     """Enrich a Digital Twin with an RDF file via POST /hdt/enrich.
 
@@ -237,6 +241,8 @@ def enrich_digital_twin(
         "digitalTwinUri": digital_twin_uri,
         "contentType": content_type,
     }
+    if triplestore_id is not None:
+        data["triplestoreId"] = triplestore_id
     logger.info(
         f"Enriching Digital Twin <{digital_twin_uri}> with '{file_path}' "
         f"(content type '{content_type}') ..."
@@ -339,6 +345,7 @@ def push_to_eccch_flow(params: Params):
                 content_type,
                 token,
                 params.verify_tls,
+                params.triplestore_id,
             )
             results.append(
                 {
