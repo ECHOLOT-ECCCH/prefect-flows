@@ -71,6 +71,7 @@ deployments:
         eccch:
           base_url: "https://echoes-kb-api-route-echoes-graphs-production.apps.dcw1.paas.psnc.pl"
           token_secret: "egi-token"
+          triplestore_id: "6a4528803778a9202e504465"
   work_pool:
     name: acdh cluster workpool
     work_queue_name:
